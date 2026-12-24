@@ -1,0 +1,24 @@
+{
+  "name": "obsidian-wavedrom-timing-editor",
+  "version": "0.2.0",
+  "description": "Interactive WaveDrom timing diagram editor for Obsidian",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "dev": "node esbuild.config.mjs --watch",
+    "build": "tsc --noEmit && node esbuild.config.mjs",
+    "test": "vitest run",
+    "install-demo": "node scripts/install-demo.mjs"
+  },
+  "dependencies": {
+    "json5": "^2.2.3",
+    "wavedrom": "^3.11.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "esbuild": "^0.28.2",
+    "obsidian": "^1.16.0",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

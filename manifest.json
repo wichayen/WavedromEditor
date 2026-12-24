@@ -1,0 +1,9 @@
+{
+  "id": "wavedrom-timing-editor",
+  "name": "WaveDrom Timing Editor",
+  "version": "0.2.0",
+  "minAppVersion": "1.4.0",
+  "description": "Edit WaveDrom diagrams by dragging edges, with delays and setup/hold margin checks.",
+  "author": "wichayen",
+  "isDesktopOnly": true
+}

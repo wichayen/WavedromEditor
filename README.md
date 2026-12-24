@@ -40,6 +40,7 @@ that renders `wavedrom` blocks: Obsidian allows only one.
 | To do this | Do this |
 |---|---|
 | Move an edge | Drag it, use the arrow keys, or type its time. Shift+drag moves everything after it too |
+| Move an edge placed by a delay | Drag it the same way: the delay's min and max change by the same amount |
 | Set a level or value | Drag across cells, then press `0` `1` `Z` `X` `B` or a state button; or pick the button first and draw |
 | Edit a name or bus label | Double-click it; Tab goes to the next one |
 | One bus value per cycle | Label a longer value `D7..D0` or `0x10..0x1F` |
@@ -61,7 +62,9 @@ The default size in notes is a CSS variable, for a snippet: `.wte-view { --wte-z
 ## Timing rules
 
 - The gray zone on an edge runs from its earliest to its latest time.
-- If several delays drive one edge, the latest one wins.
+- If several delays drive one edge, the latest one wins. Dragging the edge changes that delay only, so
+  the edge stops where the next delay holds it. It also stops at its cause.
+- Dragging keeps the names in a formula and adds a constant: `tCO` becomes `tCO + 1.5`.
 - Margin is the guaranteed (worst-case) separation minus the required time. Uncertainty that both
   edges inherit from the same source is not counted twice.
 - Clocks are ideal: no jitter or skew.

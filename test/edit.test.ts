@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { addRel, cycleStep, deleteTime, duplicateLane, fillSequence, groupLane, insertTime, moveLane, paint, removeRow, renameRow, sequence, setCell, setDuty, ungroup } from "../src/edit";
+import { addRel, cycleStep, deleteTime, duplicateLane, fillSequence, groupLane, insertTime, moveEdge, moveLane, paint, removeRow, renameRow, sequence, setCell, setDuty, shiftText, ungroup } from "../src/edit";
 import { evaluate } from "../src/expr";
 import { edges, hasComments, parse as read, serialize } from "../src/model";
-import { margin, solve } from "../src/solve";
+import { margin, minSeparation, solve } from "../src/solve";
 
 const parse = (src: string) => { const m = read(src); solve(m); return m; };
 const show = (m: ReturnType<typeof parse>, i: number) => m.lanes[i].segs.map((s) => `${s.t}${s.state}${s.label || ""}`).join(" ");
@@ -13,6 +13,47 @@ describe("time fields", () => {
   const look = (n: string, c: "min" | "max") => { if (n !== "tCO") throw new Error(`unknown name ${n}`); return { min: 1, max: 3 }[c]; };
   it.each([["1+2*3", 7], ["(1+2)*3", 9], ["2--3", 5], ["tCO+2", 3], ["tCO.max+2", 5], ["max(tCO, 7, 2)", 7], ["200ps", 0.2], ["100MHz", 10], ["5 ns + 200 ps", 5.2]])("%s", (t, v) => expect(evaluate(t, "min", "ns", look)).toBe(v));
   it.each(["", "1+", "(1", "1 2", "foo", "tCO.mid", "1/0", "0Hz", "min()"])("refuses %j", (t) => expect(() => evaluate(t, "min", "ns", look)).toThrow());
+});
+
+describe("moving an edge placed by a delay", () => {
+  const src = (rels: string, more = "") => `{signal:[{name:'C',wave:'P....',node:'.AB'},{name:'Q',wave:'=.=..',node:'..Q'},{name:'D',wave:'=.=..',node:'..D'}],timing:{unit:'ns',slot:10,snap:0.5${more},relations:[${rels}]}}`;
+  const FLOP = `{type:'delay',name:'tCO',from:'A',to:'Q',min:1,max:3},{type:'delay',name:'tPD',from:'Q',to:'D',min:2,max:4},{type:'setup',name:'tSU',from:'D',to:'B',min:1.5}`;
+  const move = (m: ReturnType<typeof parse>, lane: number, t: number, ripple = false) => { moveEdge(m, { lane: m.lanes[lane].id, seg: m.lanes[lane].segs[1].id, half: 0 }, t, ripple); solve(m); return m.lanes[lane].segs[1].t; };
+  const row = (m: ReturnType<typeof parse>, name: string) => { const r = [...m.vars, ...m.rels].find((x) => x.name === name)!; return [r.minText, r.maxText]; };
+
+  it("changes min and max alike, and what follows moves along", () => {
+    const m = parse(src(FLOP));
+    expect([m.lanes[1].segs[1].t, m.lanes[2].segs[1].t, margin(m, m.rels[2])]).toEqual([11, 13, 1.5]);
+    expect(move(m, 1, 12.5)).toBe(12.5);
+    expect([row(m, "tCO"), row(m, "tPD"), m.lanes[2].segs[1].t, margin(m, m.rels[2])]).toEqual([["2.5", "4.5"], ["2", "4"], 14.5, 0]);
+    expect(move(m, 2, 13)).toBe(13);
+    expect([row(m, "tCO"), row(m, "tPD"), margin(m, m.rels[2])]).toEqual([["2.5", "4.5"], ["0.5", "2.5"], 1.5]);
+    const back = parse(serialize(m));
+    expect([back.lanes[1].segs[1].t, back.lanes[2].segs[1].t, row(back, "tPD")]).toEqual([12.5, 13, ["0.5", "2.5"]]);
+  });
+  it("stops at its cause", () => { const m = parse(src(FLOP)); expect(move(m, 2, 3)).toBe(11); expect(row(m, "tPD")).toEqual(["0", "2"]); });
+  it("leaves a delay which was typed negative movable", () => { const m = parse(src(`{type:'delay',name:'t',from:'A',to:'Q',min:-2,max:-1}`)); expect(move(m, 1, 7)).toBe(7); expect(row(m, "t")).toEqual(["-3", "-2"]); });
+  it("changes only the delay which places it, and stops at the next one", () => {
+    const m = parse(src(`{type:'delay',name:'t1',from:'A',to:'Q',min:5,max:6},{type:'delay',name:'t2',from:'A',to:'Q',min:3,max:4}`));
+    expect(move(m, 1, 11)).toBe(13);
+    expect([row(m, "t1"), row(m, "t2")]).toEqual([["3", "4"], ["3", "4"]]);
+    expect(move(m, 1, 18)).toBe(18);
+    expect([row(m, "t1"), row(m, "t2")]).toEqual([["8", "9"], ["3", "4"]]);
+  });
+  it("keeps the names in a formula", () => {
+    const m = parse(src(`{type:'delay',name:'d',from:'A',to:'Q',min:'tCO + 0.5',max:'tCO+0.5'}`, `,vars:[{name:'tCO',min:1,max:3}]`));
+    expect(move(m, 1, 13)).toBe(13);
+    expect([row(m, "d"), row(m, "tCO")]).toEqual([["tCO + 2", "tCO + 2"], ["1", "3"]]);
+    expect(move(m, 1, 11)).toBe(11);
+    expect(row(m, "d")).toEqual(["tCO", "tCO"]);
+  });
+  it("does nothing when it is put where it is", () => { const m = parse(src(`{type:'delay',name:'d',from:'A',to:'Q',min:'1000ps',max:'2 + 1'}`)); move(m, 1, 11); expect(row(m, "d")).toEqual(["1000ps", "2 + 1"]); });
+  it("takes later edges along with ripple", () => {
+    const m = parse(`{signal:[{name:'C',wave:'P.....',node:'.A'},{name:'Q',wave:'=.=.=.',node:'..Q'}],timing:{unit:'ns',slot:10,relations:[{type:'delay',name:'t',from:'A',to:'Q',min:10,max:12}]}}`);
+    move(m, 1, 23, true);
+    expect([m.lanes[1].segs.map((s) => s.t), row(m, "t"), minSeparation(m, "A", "Q")]).toEqual([[0, 23, 43], ["13", "15"], 13]);
+  });
+  it.each([["tCO - 1", 0.5, "tCO - 0.5"], ["2 * -3", 1, "-5"], ["tCO * -3", 1, "tCO * -3 + 1"], ["tCO + 1e-3", 1, "tCO + 1e-3 + 1"], ["max(a, b)", -2, "max(a, b) - 2"], ["max(a, b + 1)", 1, "max(a, b + 1) + 1"], ["tCO.min+2", -2, "tCO.min"], ["100MHz", 1, "11"], ["a + 200ps", 1, "a + 200ps + 1"], ["a / 2", 1, "a / 2 + 1"], ["a1 + 2", 1, "a1 + 3"]])("%s by %d", (t, by, out) => expect(shiftText(t, by, "ns")).toBe(out));
 });
 
 describe("timing table", () => {

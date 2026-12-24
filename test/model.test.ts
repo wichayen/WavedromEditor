@@ -88,7 +88,6 @@ describe("delays and constraints", () => {
     addRel(m, "delay", edge(m, "DATA", 22), edge(m, "VALID", 20));
     expect(() => addRel(m, "delay", edge(m, "VALID", 20), edge(m, "DATA", 22))).toThrow(/loop/);
     expect(() => addRel(m, "delay", edge(m, "DATA", 22), edge(m, "CLK", 30))).toThrow(/clock/);
-    expect(() => moveEdge(m, edge(m, "DATA", 22), 30)).toThrow(/delay/);
   });
   it("scales with the clock but keeps the delay", () => {
     const m = build(); setSlot(m, 8); solve(m);

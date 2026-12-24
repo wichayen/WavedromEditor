@@ -8,8 +8,8 @@ import {
   Anchor, EPS, Lane, Model, RelType, Row, anchorTime, base, cycle, duration, edges, groups, hasClock, hasComments, isBus, isClock, laneEnd,
   laneOf, parse, parseSource, round, segAt, serialize, text,
 } from "./model";
-import { PAD, ROW, Selection, describe, isDriven, layout, panes, toDom } from "./render";
-import { UNSETTLED, margin, solve } from "./solve";
+import { PAD, ROW, Selection, describe, layout, panes, toDom } from "./render";
+import { UNSETTLED, leader, margin, solve } from "./solve";
 import { SVG_CSS } from "./svg-style";
 import { h, morph } from "./ui";
 
@@ -342,7 +342,7 @@ export class TimingEditor {
 
   private px(): number { return (this.zoom * 48) / this.m.slot; }
   private snap(t: number): number { return round(Math.round(t / this.m.snap) * this.m.snap); }
-  private canMove(a: Anchor): boolean { return a.half === 0 && laneOf(this.m, a.lane).segs[0].id !== a.seg && !isDriven(this.m, a); }
+  private canMove(a: Anchor): boolean { return a.half === 0 && laneOf(this.m, a.lane).segs[0].id !== a.seg; }
 
   private locate(e: MouseEvent): Hit | null {
     if (this.s.fault) return null;
@@ -398,7 +398,6 @@ export class TimingEditor {
     if (this.tool === "select" && hit.edge) {
       const a = hit.edge;
       if (this.canMove(a)) start({ ...at, kind: "edge", a, grab: hit.t - anchorTime(this.m, a), ripple: e.shiftKey });
-      else if (isDriven(this.m, a)) this.message = "This edge is placed by a delay; change the delay instead";
       return this.select({ type: "edge", a });
     }
     if (this.tool === "select" || this.tool.startsWith("paint:")) {
@@ -446,8 +445,10 @@ export class TimingEditor {
       const m = clone(this.m), was = anchorTime(this.m, d.a);
       moveEdge(m, d.a, this.snap(hit.t - d.grab), d.ripple);
       try { solve(m); this.live = m; } catch (err) { this.message = (err as Error).message; }
-      const t = anchorTime(this.live ?? this.m, d.a);
-      this.readout.textContent = `${t} ${u}   Δ ${round(t - was)} ${u}`;
+      const now = this.live ?? this.m, t = anchorTime(now, d.a), lead = leader(this.m, d.a.seg), rel = now.rels.find((r) => r.id === lead?.rel.id);
+      // The delay which moves along, and the one which stops the edge.
+      const held = lead?.next && lead.next.t >= t - EPS && this.snap(hit.t - d.grab) < t - EPS ? `   held by ${lead.next.rel.name}` : "";
+      this.readout.textContent = `${t} ${u}   Δ ${round(t - was)} ${u}${rel ? `   ${rel.name} ${rel.min} … ${rel.max} ${u}${held}` : ""}`;
     } else if (d.kind === "cells") {
       d.to = hit.t; d.free = e.altKey;
       const r = this.cells(d);
@@ -730,7 +731,8 @@ export class TimingEditor {
       title(`${text(l.raw.name)} edge`);
       put(this.field(`Time (${u})`, anchorTime(m, a), (v) => this.edit((x) => moveEdge(x, a, this.time(v))), "", true, !this.canMove(a)));
       if (seg.late > seg.t) note(`Latest: ${round(anchorTime(m, a) + seg.late - seg.t)} ${u}`);
-      if (isDriven(m, a)) note("Placed by a delay");
+      const lead = a.half ? null : leader(m, a.seg);
+      if (lead) note(`Placed by ${lead.rel.name}: moving the edge changes its min and max alike${lead.next ? `. It cannot come before ${lead.next.rel.name} (${lead.next.t} ${u})` : ""}`);
       else if (a.half) note("Edge of a running clock");
       if (a.half === 0 && l.segs[0].id !== a.seg) row(del("Delete edge"));
     } else if (s.type === "seg") {

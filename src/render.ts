@@ -2,7 +2,7 @@ import {
   Anchor, EPS, Lane, Model, Rel, Seg, anchorTime, base, cycle, duration, ends, groups, halfTime, isBus, isClock, laneEnd, laneOf,
   nodeOf, nodeTime, segEnd, segOf, text,
 } from "./model";
-import { drivers, margin, minSeparation } from "./solve";
+import { margin, minSeparation } from "./solve";
 import { SVG_CSS } from "./svg-style";
 
 /** Draws a model as an SVG tree. No DOM is used, so the output can be tested as a string. */
@@ -287,7 +287,6 @@ export function describe(m: Model, name: string): string {
   const n = nodeOf(m, name);
   return `${text(laneOf(m, n.lane).raw.name)} @ ${nodeTime(m, n)}`;
 }
-export const isDriven = (m: Model, a: Anchor) => a.half === 0 && drivers(m, a.seg).length > 0;
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 export function toString(n: VNode | string): string {

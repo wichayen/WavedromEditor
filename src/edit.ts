@@ -2,7 +2,8 @@ import {
   Anchor, EPS, Json, Lane, MAX_SLOTS, Model, Rel, RelType, Row, Seg, anchorTime, base, checkSlot, cycle, dropEdges, duration, edges, groups, hasClock,
   isBus, isClock, laneEnd, laneOf, nodeTime, readLane, round, segAt, segEnd, segOf, usedByEdge, walk,
 } from "./model";
-import { checkDelay, drivers, gap } from "./solve";
+import { evaluatePlain } from "./expr";
+import { checkDelay, drivers, gap, leader } from "./solve";
 
 /** Every change the editor can make. Call solve() afterwards; an edit which cannot be done throws. */
 
@@ -121,16 +122,34 @@ function prune(m: Model, gone = new Set<string>()): void {
 
 /* ---------- edges and values ---------- */
 
-/** Move an edge between its neighbours; with `ripple` everything after it in the lane moves along. */
+/** A time field `by` later. A number stays a number; a formula keeps its names and gets a constant at its end. */
+export function shiftText(source: string, by: number, unit: string): string {
+  try { return String(round(evaluatePlain(source, unit) + by)); } catch { /* uses names */ }
+  // The constant of an earlier shift, but not the end of "2 * -3" or "1e-3".
+  const m = /^(.*[\p{L}\p{M}\p{N}_).])\s*([+-])\s*(\d+(?:\.\d+)?)$/su.exec(source.trim()), own = m && !/(^|[^\p{L}\p{M}\p{N}_])[\d.]+e$/iu.test(m[1]);
+  const add = round((own ? Number(m[2] + m[3]) : 0) + by), head = own ? m[1] : source.trim();
+  return add ? `${head} ${add < 0 ? "-" : "+"} ${Math.abs(add)}` : head;
+}
+
+/**
+ * Move an edge between its neighbours; with `ripple` everything after it in the lane moves along.
+ * An edge placed by a delay takes that delay along: min and max change by the same amount.
+ */
 export function moveEdge(m: Model, a: Anchor, t: number, ripple = false): void {
   const l = laneOf(m, a.lane), i = l.segs.findIndex((s) => s.id === a.seg);
   if (a.half) throw new Error("This edge belongs to a running clock; change the clock's period instead");
   if (i <= 0) throw new Error("The start of a lane cannot be moved");
-  if (drivers(m, a.seg).length) throw new Error("This edge is placed by a delay; change the delay instead");
   const min = gap(m), next = l.segs[i + 1], old = l.segs[i].t;
   // A delayed neighbour may be carried along by this very edge, so it does not hold it back.
   const limit = ripple || (next && drivers(m, next.id).length) ? Infinity : (next?.t ?? laneEnd(m, l)) - min;
-  const to = round(Math.min(Math.max(t, l.segs[i - 1].t + min), limit));
+  const lead = leader(m, a.seg);
+  // Dragging does not put an effect before its cause; a negative delay has to be typed.
+  const first = Math.max(lead?.next?.t ?? -Infinity, lead && lead.rel.min >= 0 ? lead.at : -Infinity);
+  const to = round(Math.max(Math.min(Math.max(t, l.segs[i - 1].t + min), limit), first));
+  if (lead) {
+    const by = round(to - lead.at - lead.rel.min), r = lead.rel;
+    if (by) { r.minText = shiftText(r.minText, by, m.unit); r.maxText = shiftText(r.maxText, by, m.unit); }
+  }
   l.segs.forEach((s, k) => { if (k === i || (ripple && k > i)) s.t = round(s.t + to - old); });
   if (!ripple && !next) l.len = Math.max(l.len, 1);
 }

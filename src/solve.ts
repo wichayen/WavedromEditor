@@ -6,6 +6,12 @@ export const gap = (m: Model) => Math.min(m.snap, m.slot / 20);
 /** Delays which end on a segment's edge. */
 export const drivers = (m: Model, seg: number) => m.rels.filter((r) => r.type === "delay" && nodeOf(m, r.to).seg === seg);
 
+/** The delay which places an edge, the latest of those ending on it, and the runner-up: the edge cannot come before that one. */
+export function leader(m: Model, seg: number): { rel: Rel; at: number; next?: { rel: Rel; t: number } } | null {
+  const all = drivers(m, seg).map((rel) => { const at = nodeTime(m, nodeOf(m, rel.from)); return { rel, at, t: round(at + rel.min) }; }).sort((a, b) => b.t - a.t);
+  return all.length ? { rel: all[0].rel, at: all[0].at, next: all[1] } : null;
+}
+
 /** Work out every min and max of the timing table. Throws on the first formula which has no value. */
 export function resolve(m: Model): void {
   const rows: Row[] = [...m.vars, ...m.rels], done = new Map<string, number>(), busy = new Set<string>();

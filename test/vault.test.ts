@@ -14,6 +14,7 @@ describe("wave-vault notes", () => {
     if (doc.signal) expect(parse(src).issues).toEqual([]);
   });
   it("shows the margins the text describes", () => {
+    expect(margins("Demo Delay Setup Hold.md #2")).toEqual([1.5, 2.5]);
     expect(margins("Timing Examples.md #1")).toEqual([1.5, 2.5]);
     expect(margins("Timing Examples.md #2")).toEqual([-2.5]);
     expect(margins("Timing Examples.md #4")).toEqual([1.5, 1.5]);

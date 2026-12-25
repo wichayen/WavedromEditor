@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { renderAny, waveSkin } from "wavedrom";
 import { addLane, addRel, moveEdge, moveLane, paint, removeEdge, removeRow, setLength, setOffset, setPeriod, setSlot } from "../src/edit";
 import { anchorTime, edges, laneEnd, parse as read, parseSource, serialize, type Model, type Row } from "../src/model";
-import { render, toString } from "../src/render";
+import { gridSteps, render, toString } from "../src/render";
 import { margin, minSeparation, solve } from "../src/solve";
 import { TEMPLATES } from "../src/templates";
 
@@ -227,4 +227,31 @@ it.each(Object.entries(TEMPLATES))("template %s is clean and passes", (_name, sr
   expect(m.rels.filter((r) => r.type !== "delay" && margin(m, r) < 0)).toEqual([]);
   expect(new Set(m.lanes.map((l) => laneEnd(m, l))).size).toBe(1);
   expect(() => renderAny(0, parseSource(serialize(m)), waveSkin)).not.toThrow();
+});
+
+describe("grid lines", () => {
+  const steps = (snap: number, px: number, fine = true, slot = 10) => gridSteps(parse(`{signal:[{name:"a",wave:"01.."}],timing:{unit:"ns",slot:${slot},snap:${snap}}}`), px, 4 * slot, fine);
+  it("are the snap steps when there is room", () => {
+    expect(steps(0.5, 16).line).toBe(0.5);
+    expect(steps(2, 4).line).toBe(2);
+    expect(steps(0.3, 40).line).toBe(0.3);
+  });
+  it("thin out to steps which meet every slot, then to slots", () => {
+    expect([15, 8, 4, 2, 1, 0.5].map((px) => steps(0.5, px).line)).toEqual([1, 1, 2, 5, 10, 20]);
+    expect(steps(4, 1.9).line).toBe(10);
+    expect(steps(0.3, 20).line).toBe(10);
+  });
+  it("are slots outside the editor and when the snap is a slot or more", () => {
+    expect(steps(0.5, 50, false).line).toBe(10);
+    expect(steps(10, 50).line).toBe(10);
+    expect(steps(25, 50).line).toBe(10);
+  });
+  it("always carry the labels", () => {
+    for (const snap of [0.1, 0.25, 0.3, 0.5, 1, 2, 2.5, 3, 5, 10]) for (let px = 0.05; px < 200; px *= 1.3) {
+      const { line, label } = steps(snap, px);
+      expect(line * px).toBeGreaterThanOrEqual(6);
+      expect(label * px).toBeGreaterThan(20);
+      if (Number.isInteger(+(10 / snap).toFixed(6))) expect(Math.abs(label / line - Math.round(label / line))).toBeLessThan(1e-6);
+    }
+  });
 });

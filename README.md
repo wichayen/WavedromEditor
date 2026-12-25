@@ -22,7 +22,11 @@ plugins**. Start with *Start Here.md*.
 
 ## Install in another vault
 
-After `npm run build`, with your own path:
+Without building: download `main.js`, `manifest.json` and `styles.css` from the
+[latest release](https://github.com/wichayen/WavedromEditor/releases/latest) into
+`<vault>/.obsidian/plugins/wavedrom-timing-editor/`, then enable the plugin in Obsidian.
+
+From source, after `npm run build`, with your own path:
 
 ```powershell
 npm run install-demo -- "C:\path\to\vault"

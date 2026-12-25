@@ -13,6 +13,22 @@ export type Selection =
   | { type: "edge"; a: Anchor } | { type: "seg"; lane: number; seg: number }
   | { type: "range"; lane: number | null; t1: number; t2: number }
   | { type: "lane"; lane: number } | { type: "group"; index: number } | { type: "rel"; id: number } | null;
+/**
+ * Time between grid lines and between their labels. In the editor (fine) the lines are the snap steps,
+ * thinned out to steps which still meet every slot when they would be too close; elsewhere they are slots.
+ */
+export function gridSteps(m: Model, px: number, dur: number, fine: boolean): { line: number; label: number } {
+  const whole = (a: number, b: number) => Math.abs(a / b - Math.round(a / b)) < 1e-6;
+  const steps = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000].map((k) => k * m.slot);
+  if (fine && m.snap < m.slot - EPS) steps.unshift(...[1, 2, 4, 5, 10, 20, 40, 50, 100, 200, 400, 500, 1000].map((k) => k * m.snap)
+    .filter((t, i) => t < m.slot - EPS && (!i || whole(m.slot, t))));
+  const last = steps[steps.length - 1];
+  const line = steps.find((t) => t * px >= (t < m.slot - EPS ? 8 : 6)) ?? last;
+  const label = steps.find((t) => t >= line && whole(t, line) && t * px >= 20 + Math.max(textWidth(tick(dur), 10), textWidth(tick(Math.max(0, dur - t)), 10)))
+    ?? steps.find((t) => t >= line && t * px >= 20 + textWidth(tick(dur), 10)) ?? last;
+  return { line, label };
+}
+
 export interface Options { px: number; id: string; /** Grid lines inside a slot when there is room (editor only). */ fine?: boolean; selection?: Selection; pick?: Anchor | null; range?: { lane: number; t1: number; t2: number } | null; hover?: Anchor | null; /** Where a dragged lane would land: before this row. */ drop?: number | null }
 export interface Layout { left: number; top: number; row: number; px: number; width: number; height: number; indent: number }
 
@@ -56,15 +72,10 @@ function drawing(m: Model, o: Options): Drawing {
   if (m.doc.head?.text) ruler.push(v("text", { x: middle, y: 17, class: "wte-title" }, text(m.doc.head.text)));
   if (m.doc.foot?.text) body.push(v("text", { x: middle, y: L.height - 8, class: "wte-title" }, text(m.doc.foot.text)));
 
-  // Grid lines sit on slots while there is room, finer when zoomed in; labels are thinned out.
-  const step = (room: number) => [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000].find((k) => k * m.slot * o.px >= room) ?? 10000;
-  const line = o.fine && step(16) < 1 ? step(16) : Math.max(1, step(6)), label = Math.max(line, step(20 + textWidth(tick(dur), 10)));
+  const { line, label } = gridSteps(m, o.px, dur, !!o.fine);
   let grid = "";
-  for (let i = 0; i * line * m.slot <= dur + EPS; i++) {
-    const t = i * line * m.slot, x = X(t);
-    grid += `M${x},${L.top - 4}V${bottom}`;
-    if (Math.abs(t / (label * m.slot) - Math.round(t / (label * m.slot))) < 1e-6) ruler.push(v("text", { x, y: L.top - 8, class: "wte-tick" }, tick(t)));
-  }
+  for (let i = 0; i * line <= dur + EPS; i++) grid += `M${X(i * line)},${L.top - 4}V${bottom}`;
+  for (let i = 0; i * label <= dur + EPS; i++) ruler.push(v("text", { x: X(i * label), y: L.top - 8, class: "wte-tick" }, tick(i * label)));
   body.push(v("path", { d: grid, class: "wte-grid" }));
 
   groups(m).forEach((g, i) => {

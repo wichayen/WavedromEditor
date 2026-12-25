@@ -1,5 +1,6 @@
 ชี้เมาส์ที่ diagram แล้วกด **Edit** ที่มุมซ้ายล่างเพื่อแก้ไข หรือสั่ง *Insert timing diagram* จาก Command palette เพื่อสร้างใหม่
 
+- [[Demo Delay Setup Hold]]: วิธีลากเส้น Delay, Setup และ Hold ทีละขั้น มีภาพเคลื่อนไหว
 - [[Timing Examples]]: ตัวอย่าง delay, setup/hold, SRAM และ DDR
 - [[Plain WaveDrom]]: WaveDrom ปกติที่ไม่มีข้อมูล timing
 

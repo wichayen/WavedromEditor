@@ -718,7 +718,7 @@ export class TimingEditor {
         this.field("Time unit", u, (v) => this.edit((x) => { x.unit = v.trim() || "T"; }), "fs, ps, ns, us, ms or s; numbers are not converted", false),
         this.field(`Time per cell (${u})`, m.slot, (v) => this.edit((x) => setSlot(x, this.time(v))), "The grid: one WaveDrom character, usually one clock period. Changing it stretches the diagram. 100MHz works too."),
         this.field(`Length (${u})`, duration(m), (v) => this.edit((x) => setLength(x, this.time(v)))),
-        this.field(`Snap (${u})`, m.snap, (v) => this.edit((x) => { const t = this.time(v); if (!(t > 0)) throw new Error("Snap must be greater than 0"); x.snap = t; }), "Step for moving edges"));
+        this.field(`Snap (${u})`, m.snap, (v) => this.edit((x) => { const t = this.time(v); if (!(t > 0)) throw new Error("Snap must be greater than 0"); x.snap = t; }), "Step for moving edges, and the grid lines when zoomed in enough"));
       row(this.button("+ Variable", "A named time which other rows can use, such as tCO", () => this.addVar()));
     } else if (s.type === "rel") { note("Edit the selected row in the table below."); row(del("Delete")); }
     else if (s.type === "group") { title("Group"); put(this.field("Name", text(groups(m)[s.index].name), (v) => this.edit((x) => renameGroup(x, s.index, v)), "", false)); row(del("Ungroup")); }
